@@ -91,7 +91,7 @@ function resolveRecipientSelection(raw, eligibleTotal) {
 function parseExplicitLineUserIds(raw) {
   const input = Array.isArray(raw)
     ? raw
-    : (typeof raw === 'string' ? raw.split(/[\s,;]+/) : []);
+    : (typeof raw === 'string' ? raw.split(/[\s,;，；、]+/) : []);
   const values = [];
   const seen = new Set();
   let invalid = 0;
@@ -230,6 +230,7 @@ function lifecycleWhereSql(stages) {
 function normalizeConditions(raw) {
   const safe = raw && typeof raw === 'object' ? raw : {};
   const out = {
+    excludeLineUserIds: parseExplicitLineUserIds(safe.excludeLineUserIds).values,
     excludeBroadcastIds: normalizeExcludedBroadcastIds(safe.excludeBroadcastIds),
     allMembers: false,
     joinedWithinDays: null,
@@ -542,7 +543,17 @@ async function excludedAudience(query, rawConditions, channel) {
   if (dateError) throw new Error(dateError);
   if (!hasAnyCondition(conds)) throw new Error('audience_conditions_required');
   if (parseExplicitLineUserIds(rawConditions.lineUserIds).tooMany) throw new Error('too_many_explicit_recipients');
-  const excluded = await loadExcludedTestRecipients(query, conds.excludeBroadcastIds);
+  const manual = parseExplicitLineUserIds(rawConditions.excludeLineUserIds);
+  if (manual.invalid || manual.tooMany) {
+    const error = manual.invalid
+      ? '排除名單有格式錯誤的 LINE user ID，請確認後重新預覽。'
+      : '排除名單最多可輸入 ' + MAX_RECIPIENTS_PER_BROADCAST + ' 個 LINE user ID。';
+    return { conditions: conds, rows: [], total: 0, error };
+  }
+  const excluded = conds.excludeBroadcastIds.length
+    ? await loadExcludedTestRecipients(query, conds.excludeBroadcastIds)
+    : new Set();
+  for (const id of manual.values) excluded.add(id.toLowerCase());
   let rs;
   if (conds.lineUserIds) {
     rs = await query(`SELECT u.id AS user_id, i.line_user_id FROM unnest($1::text[]) i(line_user_id)
@@ -563,7 +574,9 @@ async function excludedAudience(query, rawConditions, channel) {
 }
 
 async function previewAudience(query, rawConditions, { channel = 'line' } = {}) {
-  if (normalizeExcludedBroadcastIds(rawConditions && rawConditions.excludeBroadcastIds).length) {
+  const manual = parseExplicitLineUserIds(rawConditions?.excludeLineUserIds);
+  if (normalizeExcludedBroadcastIds(rawConditions?.excludeBroadcastIds).length ||
+      (channel === 'line' && (manual.values.length || manual.invalid))) {
     const result = await excludedAudience(query,rawConditions,channel);
     return {...result,sample:result.rows.slice(0,PREVIEW_SAMPLE_LIMIT)};
   }
@@ -716,7 +729,9 @@ async function fetchAudienceRecipients(query, rawConditions, {
   channel = 'line',
   randomize = false
 } = {}) {
-  if (normalizeExcludedBroadcastIds(rawConditions && rawConditions.excludeBroadcastIds).length) {
+  const manual = parseExplicitLineUserIds(rawConditions?.excludeLineUserIds);
+  if (normalizeExcludedBroadcastIds(rawConditions?.excludeBroadcastIds).length ||
+      (channel === 'line' && (manual.values.length || manual.invalid))) {
     const result = await excludedAudience(query,rawConditions,channel);
     return {...result, rows:sampleRecipients(result.rows,Math.min(Number(limit)||MAX_RECIPIENTS_PER_BROADCAST,MAX_RECIPIENTS_PER_BROADCAST),randomize)};
   }

@@ -22,3 +22,15 @@ test('signed audience previews reject same-sized changed pools, tampering and ex
  assert.equal(verifyAudiencePreview(token+'x',base,'STAGING_TEST_SECRET',2000),false);
  assert.equal(verifyAudiencePreview(token,base,'STAGING_TEST_SECRET',601000),false);
 });
+
+test('manual LINE exclusions apply before preview and selection and reject invalid input', async () => {
+  const ids = ['a', 'b', 'c'].map(ch => 'U' + ch.repeat(32));
+  const query = async () => ({ rows: ids.map(line_user_id => ({ line_user_id })) });
+  const conditions = { allMembers: true, excludeLineUserIds: ids[0] + '，\n' + ids[1] };
+  const preview = await audience.previewAudience(query, conditions);
+  const send = await audience.fetchAudienceRecipients(query, conditions, { limit: 1, randomize: true });
+  assert.equal(preview.excludedTotal, 2);
+  assert.deepEqual(preview.sample.map(row => row.line_user_id), [ids[2]]);
+  assert.deepEqual(send.rows.map(row => row.line_user_id), [ids[2]]);
+  assert.ok((await audience.previewAudience(query, { ...conditions, excludeLineUserIds: 'invalid' })).error);
+});

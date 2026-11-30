@@ -299,8 +299,16 @@
     var conditions = collectBaseConditions();
     var input = $('exclude-broadcast-ids');
     if (input && input.value.trim()) conditions.excludeBroadcastIds = input.value.split(/[\s,，]+/).filter(Boolean);
+    var excludedUsers = $('exclude-line-user-ids');
+    if (getActiveChannel() === 'line' && excludedUsers && excludedUsers.value.trim()) conditions.excludeLineUserIds = excludedUsers.value;
     return conditions;
   }
+  if ($('exclude-line-user-ids')) $('exclude-line-user-ids').addEventListener('input', function () {
+    state.audiencePreviewToken = null;
+    state.audiencePreviewedTotal = null;
+    updateSendButton();
+    saveDraft();
+  });
   if ($('exclude-broadcast-ids')) $('exclude-broadcast-ids').addEventListener('input', function () { state.audiencePreviewToken = null; state.audiencePreviewedTotal = null; updateSendButton(); saveDraft(); });
   function collectBaseConditions() {
     if (state.audienceSource === 'saved_list') {
@@ -685,7 +693,7 @@
           statusEl.innerHTML = '符合條件 <strong>' + state.audienceEligibleTotal.toLocaleString() +
             '</strong> 人；本次發送 <strong>' + state.audiencePreviewedTotal.toLocaleString() + '</strong> 人';
         }
-        if (data.excludedTotal) statusEl.innerHTML += '；已排除測試對象 ' + Number(data.excludedTotal) + ' 人';
+        if (data.excludedTotal) statusEl.innerHTML += '；已排除 ' + Number(data.excludedTotal) + ' 人';
         if (data.previewedAt) statusEl.innerHTML += '（預覽：' + new Date(data.previewedAt).toLocaleTimeString('zh-TW') + '）';
         if (directParsed) {
           var notes = [];
@@ -4192,6 +4200,7 @@
         },
         followupOf: state.followupOf || null,
         followupConfig: state.followupConfig || null,
+        excludeLineUserIds: $('exclude-line-user-ids') ? $('exclude-line-user-ids').value : '',
         excludeBroadcastIds: $('exclude-broadcast-ids') ? $('exclude-broadcast-ids').value : '',
         campaign: {
           enabled: !!state.campaignTestEnabled,
@@ -4265,6 +4274,7 @@
       state.followupOf = d.followupOf || null;
       state.followupConfig = d.followupConfig || null;
       if(state.followupConfig) { $('bc-message-step').disabled=true; $('followup-snapshot-note').hidden=false; }
+      if ($('exclude-line-user-ids')) $('exclude-line-user-ids').value = d.excludeLineUserIds || '';
       if ($('exclude-broadcast-ids')) $('exclude-broadcast-ids').value = d.excludeBroadcastIds || '';
       if (window.__syncExcludeAb) window.__syncExcludeAb();
       var campaign = d.campaign || {};
@@ -5370,6 +5380,7 @@
       setField('booking-source', c.bookingSource || '');
       setField('booking-source-answered', c.bookingSourceAnswered == null ? '' : String(c.bookingSourceAnswered));
     }
+    if ($('exclude-line-user-ids')) $('exclude-line-user-ids').value = Array.isArray(c.excludeLineUserIds) ? c.excludeLineUserIds.join('\n') : (c.excludeLineUserIds || '');
     if ($('exclude-broadcast-ids')) $('exclude-broadcast-ids').value = (c.excludeBroadcastIds || []).join(', ');
     if (window.__syncExcludeAb) window.__syncExcludeAb();
   }
