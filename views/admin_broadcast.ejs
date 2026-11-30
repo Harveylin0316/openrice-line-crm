@@ -420,6 +420,12 @@
             </div>
 
             <div class="broadcast-action-row" style="margin-top:14px;border-top:1px solid #fde68a;padding-top:12px;">
+              <details class="ex-ab">
+                <summary><b>排除指定 LINE 用戶</b>（選填）</summary>
+                <label for="exclude-line-user-ids">貼上一個或多個 LINE user ID，可換行或用逗號分隔。</label>
+                <textarea id="exclude-line-user-ids" rows="3" spellcheck="false"></textarea>
+                <p class="ex-ab-help">這些人不會收到本次 LINE 群發。修改後請重新預覽收件人。</p>
+              </details>
               <details class="ex-ab" id="exclude-ab-block">
                     <summary><b>排除先前 A/B 測試收到的人</b><span class="ex-ab-optional">（選填）</span><span class="ex-ab-summary" id="exclude-ab-summary">未排除</span></summary>
                     <p class="ex-ab-help">勾選的批次裡，<b>收到 A、B、C 測試版本的人</b>這次不會收到。當時被保留、還沒收到訊息的人不受影響。勾選後請重新預覽收件人。</p>
