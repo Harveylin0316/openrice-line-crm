@@ -2432,6 +2432,7 @@ function registerAdminBroadcastRoutes(app, deps) {
                          COUNT(DISTINCT user_agent)::int) AS people,
                 COUNT(DISTINCT user_agent)::int AS unique_ua,
                 COUNT(line_user_id)::int AS with_identity,
+                BOOL_OR(user_agent ILIKE '%line-poker/%') AS preview_contaminated,
                 MIN(clicked_at) AS first_click,
                 MAX(clicked_at) AS last_click
          FROM admin_broadcast_clicks
@@ -2531,7 +2532,9 @@ function registerAdminBroadcastRoutes(app, deps) {
           views: viewMap[r.variant] || 0,
           clicks: clickMap[r.variant] || 0
         }));
-        abComparison = resolveAbCtrWinner(abStat.map((row) => ({
+        abComparison = clickStatRs.rows[0]?.preview_contaminated
+          ? { winner: null, reason: 'preview_contaminated' }
+          : resolveAbCtrWinner(abStat.map((row) => ({
           variant: row.variant,
           sent_ok: row.sent_ok,
           clickers: row.clicks
@@ -2692,6 +2695,14 @@ function registerAdminBroadcastRoutes(app, deps) {
       if (getCampaignExperiment(b)) return safeJsonError(res, 400, 'campaign_experiment_uses_reserved_audience');
       // 個人化／勝出版重發目前只支援 LINE 通道（email A/B 重發另議）
       if (b.channel === 'email') return safeJsonError(res, 400, 'email_ab_resend_not_supported');
+
+      const preview = await query(
+        `SELECT EXISTS (SELECT 1 FROM admin_broadcast_clicks
+          WHERE broadcast_id = $1 AND user_agent ILIKE '%line-poker/%') AS contaminated`, [sourceId]
+      );
+      if (preview.rows[0]?.contaminated) {
+        return safeJsonError(res, 409, 'preview_contaminated', { detail: '此批次含 LINE 連結預覽，不能依點擊率選勝出版。' });
+      }
 
       // 1. 用兩版的「不重複點擊人數 ÷ 成功送達人數」判定勝出版。
       const ctrByVariant = await query(

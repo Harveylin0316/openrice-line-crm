@@ -33,6 +33,7 @@
 
   // 點擊率：沒有可追蹤連結→不適用；還沒人收到→尚無資料
   function rateCell(r) {
+    if (r.previewContaminated) return '<span class="mp-na">含 LINE 預覽，停用</span>';
     if (!r.tracked) return '<span class="mp-na" title="這則訊息沒有可追蹤的連結">不適用</span>';
     if (!r.people) return '<span class="mp-na">尚無資料</span>';
     return '<span class="mp-rate">' + r.rate + '%</span>';
@@ -112,16 +113,18 @@
       if (!d.ok) throw new Error(d.error || '明細無法讀取');
       groups = d.groups || [];
     } catch (e) { box.innerHTML = esc(fail) + '<br>連結明細暫時讀不到：' + esc(e.message); return; }
+    const previewNote = r.previewContaminated ? '<p class="mp-muted">以下是原始連結讀取紀錄，含 LINE 預覽，不能當作真人點擊或 A/B 勝負依據。</p>' : '';
     const attributionNote = groups.some(g => g.links.some(l => typeof l.primary === 'boolean'))
       ? '<p class="mp-muted">各連結只計入第一次成功回覆起的觀察期內點擊。列表點擊率只計主要目標；同一人點多個連結，各列人數不可相加。</p>' : '';
+    const countLabels = r.previewContaminated ? ['讀取次數', '涉及收件人'] : ['點擊次數', '點擊人數'];
     const linkTables = groups.map((g) => {
       const head = g.variant ? '<div style="margin-top:8px;"><b>' + g.variant.toUpperCase() + ' 版</b></div>' : '';
       if (!g.links.length) return head + '<div class="mp-muted">沒有可追蹤的連結。</div>';
-      return head + '<table><thead><tr><th>連結</th><th>目的地</th><th style="text-align:right;">點擊次數</th><th style="text-align:right;">點擊人數</th></tr></thead><tbody>' +
+      return head + '<table><thead><tr><th>連結</th><th>目的地</th><th style="text-align:right;">' + countLabels[0] + '</th><th style="text-align:right;">' + countLabels[1] + '</th></tr></thead><tbody>' +
         g.links.map((l) => '<tr><td>' + esc(l.label) + (typeof l.primary === 'boolean' ? (l.primary ? '（主要目標）' : '（非主要目標）') : '') + '</td><td class="uri">' + esc(l.uri) + '</td><td style="text-align:right;">' + num(l.clicks) + '</td><td style="text-align:right;">' + num(l.people) + '</td></tr>').join('') +
         '</tbody></table>';
     }).join('');
-    box.innerHTML = '<div>' + esc(fail) + '</div>' + attributionNote + linkTables + (r.link ? '<div style="margin-top:6px;"><a href="' + esc(r.link) + '">前往' + esc(r.typeLabel) + '設定 ›</a></div>' : '');
+    box.innerHTML = '<div>' + esc(fail) + '</div>' + previewNote + attributionNote + linkTables + (r.link ? '<div style="margin-top:6px;"><a href="' + esc(r.link) + '">前往' + esc(r.typeLabel) + '設定 ›</a></div>' : '');
   }
 
   async function load() {
