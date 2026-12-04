@@ -71,6 +71,7 @@ test('後端在 A/B 平手時也拒絕建立勝出版重發批次', async () => 
         }]
       };
     }
+    if (text.includes('AS contaminated')) return { rows: [{ contaminated: false }] };
     if (/COUNT\(DISTINCT r\.id\).*AS clickers/.test(text)) {
       return { rowCount: 2, rows: [
         { variant: 'a', sent_ok: 645, clickers: 0 },

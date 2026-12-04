@@ -92,6 +92,13 @@ function sumRows(list) {
   };
 }
 
+// 判斷整個批次，避免日期篩選把已知的預覽污染藏起來。
+const previewEvidence = (batchIdSql) => `EXISTS (
+  SELECT 1 FROM admin_broadcast_clicks preview
+  WHERE preview.broadcast_id = ${batchIdSql}
+    AND preview.user_agent ILIKE '%line-poker/%'
+)`;
+
 function createMessagePerformanceList({ query }) {
   async function has(name) {
     const { rows } = await query('SELECT to_regclass($1) AS name', [name]);
@@ -172,7 +179,7 @@ function createMessagePerformanceList({ query }) {
     if (f.source && f.source !== 'broadcast') return [];
     const { rows: batches } = await query(
       `SELECT b.id, b.status, b.channel, b.is_ab_test, b.message_config, b.variant_b_message_config, b.audience_config,
-              sent.first_at, sent.last_at
+              sent.first_at, sent.last_at, ${previewEvidence('b.id')} AS preview_contaminated
          FROM admin_broadcasts b
          JOIN LATERAL (
            SELECT MIN(r.pushed_at) AS first_at, MAX(r.pushed_at) AS last_at
@@ -221,13 +228,15 @@ function createMessagePerformanceList({ query }) {
         let tracked = false;
         try { tracked = listBroadcastButtons(cfg, { heroImageBaseUrl: origin || 'https://example.invalid' }).length > 0; } catch (e) { tracked = false; }
         const d = describeSnapshot(cfg, origin);
-        return Object.assign({ variant: s.variant, title: s.variant.toUpperCase() + ' 版', notification: d.notification, thumb: d.thumb },
-          baseRow({ sends: s.sends, people: s.people, clickers: s.clickers, clicks: s.clicks, tracked,
+        const previewContaminated = !!b.preview_contaminated;
+        return Object.assign({ previewContaminated, variant: s.variant, title: s.variant.toUpperCase() + ' 版', notification: d.notification, thumb: d.thumb },
+          baseRow({ sends: s.sends, people: s.people, clickers: s.clickers, clicks: s.clicks, tracked: tracked && !previewContaminated,
             rejected: s.rejected, skipped: s.skipped, pending: s.pending }));
       });
       const first = describeSnapshot(b.message_config, origin);
       const multi = variants.length > 1 || !!b.is_ab_test || !!exp;
       out.push(Object.assign({
+        previewContaminated: !!b.preview_contaminated,
         key: 'broadcast:' + b.id, type: 'broadcast', typeLabel: TYPE_LABEL.broadcast, sourceId: Number(b.id),
         title: identity.title || first.title || '群發 #' + b.id,
         notification: identity.notificationText || first.notification, thumb: first.thumb, format: first.format,
@@ -290,7 +299,8 @@ function createMessagePerformanceList({ query }) {
       const id = Number(raw.sourceId);
       const f = parsePerformanceFilters(raw);
       const { rows } = await query(
-        `SELECT id, message_config, variant_b_message_config, audience_config FROM admin_broadcasts WHERE id = $1`, [id]);
+        `SELECT id, message_config, variant_b_message_config, audience_config,
+                ${previewEvidence('admin_broadcasts.id')} AS preview_contaminated FROM admin_broadcasts WHERE id = $1`, [id]);
       const b = rows[0];
       if (!b) throw new Error('找不到這則群發');
       const exp = b.audience_config && b.audience_config.experiment && b.audience_config.experiment.enabled === true ? b.audience_config.experiment : null;
@@ -312,7 +322,7 @@ function createMessagePerformanceList({ query }) {
           return { label: btn.label || '連結 ' + (btn.index + 1), uri: btn.uri, clicks: Number(c.clicks || 0), people: Number(c.people || 0) };
         }) });
       }
-      return { groups: out };
+      return { groups: out, previewContaminated: !!b.preview_contaminated };
     }
     if (type === 'keyword_ab') {
       const { rows } = await query('SELECT * FROM keyword_reply_experiments WHERE id = $1', [Number(raw.experimentId)]);
